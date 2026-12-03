@@ -1,0 +1,4 @@
+/Backend/venv
+/Backend/.env
+/Frontend/node_modules
+/Frontend/.Dockerfile.dev
