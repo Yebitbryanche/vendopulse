@@ -43,8 +43,8 @@ class PaymentStatus(str, Enum):
 class Cart(SQLModel, table=True):
     __tablename__ = "Cart"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
-    user_id:uuid.UUID = Field(nullable=False, foreign_key=('Users'))
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
+    user_id:uuid.UUID = Field(nullable=False, foreign_key=("Users.id"))
     cart_session_token:str = Field(unique=True, nullable=True, index=True)
 
 # Cart Items
@@ -53,7 +53,7 @@ class CartItems(SQLModel, table=True):
 
     id:uuid.UUID = Field(
         unique=True, 
-        default_factory=uuid.uuid4, 
+        default_factory=uuid.uuid4(), 
         primary_key=True, 
         index=True, 
         nullable=False
@@ -73,16 +73,15 @@ class Order(SQLModel, table=True):
     __tablename__ = "Orders"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
+        default_factory=uuid.uuid4(),
         primary_key=True,
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
     )
     customer_id: uuid.UUID = Field(
         foreign_key="Users.id",
         nullable=False,
     )
     store_id: uuid.UUID = Field(
-        foreign_key="Store.id",
+        foreign_key="Stores.id",
         nullable=False,
     )
     order_status: OrderStatus = Field(
@@ -106,13 +105,12 @@ class Order(SQLModel, table=True):
     )
 
 # Order Items
-class OrderItem(SQLModel, table=True):
+class OrderItems(SQLModel, table=True):
     __tablename__ = "Order_items"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
+        default_factory=uuid.uuid4(),
         primary_key=True,
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
     )
     order_id: uuid.UUID = Field(
         foreign_key="Orders.id",
@@ -142,9 +140,8 @@ class Delivery(SQLModel, table=True):
     __tablename__ = "Deliveries"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
+        default_factory=uuid.uuid4(),
         primary_key=True,
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
     )
     order_id: uuid.UUID = Field(
         foreign_key="Orders.id",
@@ -187,9 +184,8 @@ class Payment(SQLModel, table=True):
     __tablename__ = "Payments"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
+        default_factory=uuid.uuid4(),
         primary_key=True,
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
     )
     payable_type: PayableType = Field(
         nullable=False,

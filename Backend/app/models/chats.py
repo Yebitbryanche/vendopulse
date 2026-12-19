@@ -15,8 +15,7 @@ class Conversation(SQLModel, table=True):
     id:uuid.UUID = Field(
         primary_key=True, 
         nullable=False, 
-        default_factory=uuid.uuid4, 
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")}
+        default_factory=uuid.uuid4(), 
     )
     customer_id:uuid.UUID = Field(
         foreign_key=("Users.id"),
@@ -50,12 +49,11 @@ class Messages(SQLModel, table=True):
     id:uuid.UUID = Field(
         primary_key=True, 
         nullable=False, 
-        default_factory=uuid.uuid4, 
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")}
+        default_factory=uuid.uuid4(), 
     )
     conversation_id:uuid.UUID = Field(
         nullable=False,
-        foreign_key=("Conversation.id")
+        foreign_key=("Conversations.id")
     )
     sender_id:uuid.UUID = Field(
         nullable=False,
@@ -74,13 +72,12 @@ class Messages(SQLModel, table=True):
     )
 
 # Leads
-class Lead(SQLModel, table=True):
+class Leads(SQLModel, table=True):
     __tablename__ = "Leads"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
+        default_factory=uuid.uuid4(),
         primary_key=True,
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
     )
     lead_id: uuid.UUID = Field(
         default_factory=uuid.uuid4,

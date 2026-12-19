@@ -26,13 +26,13 @@ class SubscriptionStatus(str, Enum):
 class Users(SQLModel, table=True):
     __tablename__ = "Users"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
     email:EmailStr = Field(unique=True, nullable=True,)
     phone:str = Field(unique=True, nullable=True)
     full_name:str = Field(unique=False, nullable=False)
     password_hash:str = Field(nullable=False)
     email_verified_at:datetime = Field(nullable=True)
-    user_image_id:uuid.UUID = Field(foreign_key=('Media'), index=True, nullable=True)
+    user_image_id:uuid.UUID = Field(foreign_key=("Media.id"), index=True, nullable=True)
     created_at:datetime = Field(nullable=False, default_factory=datetime.now())
     updated_at:datetime = Field(nullable=False, default_factory=datetime.now())
 
@@ -40,8 +40,8 @@ class Users(SQLModel, table=True):
 class Verification_Tokens(SQLModel, table=True):
     __tablename__= "Verification_Tokens"
 
-    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4, nullable=False, index=True)
-    user_id:uuid.UUID = Field(foreign_key=('User'),index=True)
+    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4(), nullable=False, index=True)
+    user_id:uuid.UUID = Field(foreign_key=("Users.id"),index=True)
     token_hash:str = Field(nullable=False, index=True)
     purpose:Verification_Purpose = Field(nullable=False, default=Verification_Purpose.ACCESS)
     expires_at:datetime = Field(nullable=False)
@@ -55,13 +55,13 @@ class Verification_Tokens(SQLModel, table=True):
 class Store(SQLModel, table=True):
     __tablename__ = "Stores"
 
-    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4, nullable=False, index=True)
-    user_id:uuid.UUID = Field(foreign_key=('User'),index=True)
-    subscription_id:uuid.UUID = Field(nullable=False, foreign_key=('Subscription'), unique=True)
+    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4(), nullable=False, index=True)
+    user_id:uuid.UUID = Field(foreign_key=("Users.id"),index=True)
+    subscription_id:uuid.UUID = Field(nullable=False, foreign_key=("Subscriptions.id"), unique=True)
     slug:str = Field(unique=True, nullable=False)
     business_name:str = Field(nullable=False)
     descriptio:str = Field(nullable=True)
-    logo_media_id:uuid.UUID = Field(foreign_key=('Media'), nullable=False, index=True)  # stores must have a logo or image cover
+    logo_media_id:uuid.UUID = Field(foreign_key=("Media.id"), nullable=False, index=True)  # stores must have a logo or image cover
     currency:str = Field(nullable=False, default='FCFA')
     isactive:bool = Field(nullable=False, default=False)
     created_at:datetime = Field(nullable=False, default_factory=datetime.now())
@@ -72,7 +72,7 @@ class Store(SQLModel, table=True):
 class Subscriptions(SQLModel, table=True):
     __tablename__ = "Subscriptions"
 
-    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4, nullable=False, index=True)
+    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4(), nullable=False, index=True)
     plan_tier:SubscriptionPlans = Field(default=SubscriptionPlans.FREE, nullable=False)
     product_limit:int = Field(nullable=False, default=30)
     ai_image_limits:int = Field(nullable=False, default=10)
