@@ -1,6 +1,7 @@
 boto3
 python-dotenv
 fastapi[standard]
+sqlmodel
 pymysql
 argon2-cffi
 python-jose[cryptography]

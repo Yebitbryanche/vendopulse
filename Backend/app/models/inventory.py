@@ -44,14 +44,14 @@ class PostType(str, Enum):
 class Media(SQLModel, table=True):
     __tablename__  = "Media"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
     r2_key:str = Field(unique=True, nullable=False)
     mime_type:MediaMimeType = Field(nullable=False, default=MediaMimeType.PNG)
     file_size_bytes:int = Field(nullable=False)
     width:int = Field(nullable=True)
     height:int = Field(nullable=True)
     blurhash:str = Field(nullable=True)
-    uploaded_by:uuid.UUID = Field(foreign_key=("User.id"))
+    uploaded_by:uuid.UUID = Field(foreign_key=("Users.id"))
     created_at:datetime = Field(nullable=False, default_factory=datetime.now())
 
 
@@ -59,8 +59,8 @@ class Media(SQLModel, table=True):
 class Products(SQLModel, table=True):
     __tablename__ = "Products"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
-    store_id:uuid.UUID = Field(unique=True, nullable=False, foreign_key=("Store.id"))
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
+    store_id:uuid.UUID = Field(unique=True, nullable=False, foreign_key=("Stores.id"))
     sku:StoreKeepingIdentifire = Field(nullable=False, default=StoreKeepingIdentifire.PICIES)
     name:str = Field(nullable=False, index=True)
     description:str = Field(nullable=False)
@@ -88,8 +88,8 @@ class ProductMedia(SQLModel, table=True):
 class Post(SQLModel, table=True):
     __tablename__ = "Posts"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
-    store_id:uuid.UUID = Field(nullable=False, foreign_key=("Store.id"))
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
+    store_id:uuid.UUID = Field(nullable=False, foreign_key=("Stores.id"))
     caption:str = Field(nullable=True)
     post_type:PostType = Field(nullable=False, default=PostType.STANDARD)
     expires_at:datetime = Field(nullable=True, index=True)
@@ -107,7 +107,7 @@ class PostMedia(SQLModel, table=True):
 class Events(SQLModel, table=True):
     __tablename__ = "Events"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
     user_id:uuid.UUID = Field(nullable=False, foreign_key=("Users.id"))
     store_id:uuid.UUID = Field(nullable=False, foreign_key=("Stores.id"))
     title:str = Field(nullable=False)
@@ -120,7 +120,7 @@ class Events(SQLModel, table=True):
 class EventProducts(SQLModel, table=True):
     __tablename__ = "EventProducts"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
     event_id:uuid.UUID = Field(foreign_key=("Events.id"),primary_key=True, nullable=False)
     product_name:str = Field(nullable=False, index=True)
     product_description:str = Field(nullable=False)
