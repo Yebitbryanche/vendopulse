@@ -1,4 +1,10 @@
-/Backend/venv
-/Backend/.env
-/Frontend/node_modules
-/Frontend/.Dockerfile.dev
+# Backend
+backend/venv/
+backend/.env
+__pycache__/
+*.py[cod]
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/.env.local

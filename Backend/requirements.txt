@@ -1,0 +1,9 @@
+boto3
+python-dotenv
+fastapi[standard]
+pymysql
+argon2-cffi
+python-jose[cryptography]
+botocore 
+urllib3 
+certifi
