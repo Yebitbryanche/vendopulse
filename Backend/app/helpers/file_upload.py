@@ -3,6 +3,7 @@ import logging
 import uuid
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException, UploadFile
+from PIL import Image, UnidentifiedImageError
 
 logger = logging.getLogger(__name__)
 
@@ -94,3 +95,17 @@ def upload_file_to_r2(file: UploadFile, folder: str) -> str:
 
 
 
+
+
+
+
+######## function to get image dimension
+def get_image_dimensions(file:UploadFile) -> tuple[int | None, int | None]:
+    file.file.seek(0)
+    try:
+        with Image.open(file.file) as img:
+            return img.size  # (width, height)
+    except UnidentifiedImageError:
+        return None, None
+    finally:
+        file.file.seek(0)

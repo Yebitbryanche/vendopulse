@@ -6,6 +6,10 @@ from app.models.transactions import Cart, CartItems, Order, OrderItems, Delivery
 from app.models.chats import Conversation, Messages, Leads
 from .db import create_db_and_tables, get_session
 from sqlmodel import Session, text
+from app.schemas.posts import ProductCreate
+from app.db import SessionDep
+from app.routes import product, users, admin
+from app.models.inventory import Products
 
 
 @asynccontextmanager
@@ -16,7 +20,10 @@ async def lifespan(app:FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-@app.get("/health/db")
-def check_db_connection(session: Session = Depends(get_session)):
-    session.exec(text("SELECT 1"))
-    return {"status": "connected"}
+@app.get("/sample/")
+def getSample():
+    return {"message":"hello, world"}
+
+app.include_router(product.router)
+app.include_router(users.router)
+app.include_router(admin.router)
