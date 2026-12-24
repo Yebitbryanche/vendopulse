@@ -15,7 +15,7 @@ class Conversation(SQLModel, table=True):
     id:uuid.UUID = Field(
         primary_key=True, 
         nullable=False, 
-        default_factory=uuid.uuid4(), 
+        default_factory=uuid.uuid4, 
     )
     customer_id:uuid.UUID = Field(
         foreign_key=("Users.id"),
@@ -31,12 +31,12 @@ class Conversation(SQLModel, table=True):
     )
     last_message_at:datetime = Field(
         nullable=False,
-        default_factory=datetime.now(),
+        default_factory=datetime.now,
         index=True
     )
     created_at: datetime = Field(
         nullable=False,
-        default_factory=datetime.now(),
+        default_factory=datetime.now,
         sa_type=DateTime(timezone=True),
         sa_column_kwargs={"server_default": func.now()},
     )
@@ -49,7 +49,7 @@ class Messages(SQLModel, table=True):
     id:uuid.UUID = Field(
         primary_key=True, 
         nullable=False, 
-        default_factory=uuid.uuid4(), 
+        default_factory=uuid.uuid4, 
     )
     conversation_id:uuid.UUID = Field(
         nullable=False,
@@ -66,7 +66,7 @@ class Messages(SQLModel, table=True):
     is_read:bool = Field(nullable=False, default=False)
     created_at: datetime = Field(
         nullable=False,
-        default_factory=datetime.now(),
+        default_factory=datetime.now,
         sa_type=DateTime(timezone=True),
         sa_column_kwargs={"server_default": func.now()},
     )
@@ -76,7 +76,7 @@ class Leads(SQLModel, table=True):
     __tablename__ = "Leads"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4(),
+        default_factory=uuid.uuid4,
         primary_key=True,
     )
     lead_id: uuid.UUID = Field(
