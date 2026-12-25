@@ -129,7 +129,7 @@ class EventProducts(SQLModel, table=True):
 
 
 #Event Products media
-class PostMedia(SQLModel, table=True):
+class EventProductMedia(SQLModel, table=True):
     __tablename__ = "EventProduct_Media"
 
     EventProduct_id:uuid.UUID = Field(foreign_key=("EventProducts.id"), primary_key=True)
