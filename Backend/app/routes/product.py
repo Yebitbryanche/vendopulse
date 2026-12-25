@@ -1,4 +1,4 @@
-from app.schemas.posts import ProductCreate, ProductMediaShema, ImageResponseSchema
+from app.schemas.posts import ProductCreate, ProductMediaShema
 from app.db import SessionDep
 from uuid import UUID
 from app.models.inventory import Products, Media
