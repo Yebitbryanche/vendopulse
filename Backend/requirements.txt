@@ -1,10 +1,25 @@
-boto3
-python-dotenv
+# Web framework
 fastapi[standard]
+
+# Database ORM + MySQL driver
 sqlmodel
 pymysql
+cryptography          # required by pymysql for SSL connections
+
+# Password hashing (argon2 is the gold standard — much safer than bcrypt/MD5)
 argon2-cffi
+
+# JWT token creation and verification
 python-jose[cryptography]
-botocore 
-urllib3 
+
+# Async HTTP client — used to call Firebase REST API
+httpx
+
+# Environment variable loading from .env file
+python-dotenv
+
+# AWS S3 / Cloudflare R2 file storage (existing)
+boto3
+botocore
+urllib3
 certifi

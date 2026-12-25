@@ -43,7 +43,7 @@ class PaymentStatus(str, Enum):
 class Cart(SQLModel, table=True):
     __tablename__ = "Cart"
 
-    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4(), primary_key=True, index=True, nullable=False)
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
     user_id:uuid.UUID = Field(nullable=False, foreign_key=("Users.id"))
     cart_session_token:str = Field(unique=True, nullable=True, index=True)
 
@@ -53,7 +53,7 @@ class CartItems(SQLModel, table=True):
 
     id:uuid.UUID = Field(
         unique=True, 
-        default_factory=uuid.uuid4(), 
+        default_factory=uuid.uuid4, 
         primary_key=True, 
         index=True, 
         nullable=False
@@ -73,7 +73,7 @@ class Order(SQLModel, table=True):
     __tablename__ = "Orders"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4(),
+        default_factory=uuid.uuid4,
         primary_key=True,
     )
     customer_id: uuid.UUID = Field(
@@ -109,7 +109,7 @@ class OrderItems(SQLModel, table=True):
     __tablename__ = "Order_items"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4(),
+        default_factory=uuid.uuid4,
         primary_key=True,
     )
     order_id: uuid.UUID = Field(
@@ -140,7 +140,7 @@ class Delivery(SQLModel, table=True):
     __tablename__ = "Deliveries"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4(),
+        default_factory=uuid.uuid4,
         primary_key=True,
     )
     order_id: uuid.UUID = Field(
@@ -184,7 +184,7 @@ class Payment(SQLModel, table=True):
     __tablename__ = "Payments"
 
     id: uuid.UUID = Field(
-        default_factory=uuid.uuid4(),
+        default_factory=uuid.uuid4,
         primary_key=True,
     )
     payable_type: PayableType = Field(
