@@ -26,9 +26,3 @@ class ProductMediaShema(SQLModel):
     width:int
     height:int
     uploaded_by:UUID
-
-# image response schema
-class ImageResponseSchema(SQLModel):
-    object_key:str
-    file_size:int
-    mimeType:str

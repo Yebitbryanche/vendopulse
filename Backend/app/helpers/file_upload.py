@@ -1,9 +1,11 @@
 from app.client.r2_client import s3_client, R2_BUCKET_NAME
 import logging
+import av
 import uuid
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
+
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +20,7 @@ ALLOWED_VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
 # This function uploads images to the cloud 
 # specify the folder path to either Image or Videos to store in either folders
 
-def upload_file_to_r2(file: UploadFile, folder: str) -> str:
+def upload_file_to_r2(file: UploadFile, folder: str) -> dict:
     content_type = file.content_type or ""
 
     # 1. Determine allowed type & corresponding size limit
@@ -68,8 +70,12 @@ def upload_file_to_r2(file: UploadFile, folder: str) -> str:
             Key=object_key,
             ExtraArgs={"ContentType": content_type},
         )
-        return object_key
-    
+        return {
+            "object_key": object_key,
+            "mime_type": content_type,
+            "file_size": file_size,
+        }
+
     except ClientError as e:
         error_code = e.response.get("Error", {}).get("Code", "Unknown")
         error_msg = e.response.get("Error", {}).get("Message", str(e))
@@ -96,9 +102,6 @@ def upload_file_to_r2(file: UploadFile, folder: str) -> str:
 
 
 
-
-
-
 ######## function to get image dimension
 def get_image_dimensions(file:UploadFile) -> tuple[int | None, int | None]:
     file.file.seek(0)
@@ -108,4 +111,49 @@ def get_image_dimensions(file:UploadFile) -> tuple[int | None, int | None]:
     except UnidentifiedImageError:
         return None, None
     finally:
+        file.file.seek(0)
+
+
+################# function to get video metadata
+
+def get_video_metadata(file: UploadFile) -> dict[str, int | float | str | None]:
+    file.file.seek(0)
+    try:
+        with av.open(file.file) as container:
+            if not container.streams.video:
+                return {
+                    "width": None,
+                    "height": None,
+                    "duration": None,
+                    "resolution": None,
+                }
+
+            stream = container.streams.video[0]
+            width = stream.width
+            height = stream.height
+
+            # container.duration is in microseconds; convert to seconds
+            duration = (
+                round(container.duration / av.time_base, 2)
+                if container.duration is not None
+                else None
+            )
+
+            resolution = f"{width}x{height}" if width and height else None
+
+            return {
+                "width": width,
+                "height": height,
+                "duration": duration,
+                "resolution": resolution,
+            }
+    except av.FFmpegError:
+        return {
+            "width": None,
+            "height": None,
+            "duration": None,
+            "resolution": None,
+        }
+    finally:
+        # Rewind so upload_fileobj() uploads the full video to R2
         file.file.seek(0)

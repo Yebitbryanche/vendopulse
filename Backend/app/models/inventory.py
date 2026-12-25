@@ -51,6 +51,7 @@ class Media(SQLModel, table=True):
     width:int = Field(nullable=True)
     height:int = Field(nullable=True)
     blurhash:str = Field(nullable=True)
+    file_length:int = Field(nullable=True)
     uploaded_by:uuid.UUID = Field(foreign_key=("Users.id"))
     created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 

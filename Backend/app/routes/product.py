@@ -2,8 +2,8 @@ from app.schemas.posts import ProductCreate, ProductMediaShema, ImageResponseSch
 from app.db import SessionDep
 from uuid import UUID
 from app.models.inventory import Products, Media
-from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions
-from fastapi import APIRouter, HTTPException, UploadFile
+from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
+from fastapi import APIRouter, HTTPException, UploadFile, File
 
 
 router = APIRouter(
@@ -42,21 +42,27 @@ def createProduct( product:ProductCreate, session:SessionDep, store_id:str) -> P
 # this function sends the image to R2 and and stores the URL in the database
 
 @router.post("/upload/image")
-def upload_productMedia(image_info:ProductMediaShema, session:SessionDep, user_id:str, file:UploadFile):
+def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
     user_id = UUID(user_id)
 
     if not user_id:
         raise HTTPException(detail="user_id not found", status_code=404)
-    image_key = upload_file_to_r2(file=file, folder="Images")
-    dimenssions = get_image_dimensions(file)
     
-    width = dimenssions[0]
-    height = dimenssions[-1]
+    width, height = get_image_dimensions(file)
+
+    #1. Validate image
+    if width == None and height == None :
+        raise HTTPException(status_code=400, detail="Invalid image file")
+
+    #2. upload image to cloud flare r2
+    image = upload_file_to_r2(file=file, folder="Images")
+
+    #3. return structure for image metadata
     try:
         image_info = Media(
-            r2_key=image_key,
-            mime_type=image.mimeType,
-            file_size_bytes=image.file_size,
+            r2_key=image["object_key"],
+            mime_type=image["mime_type"],
+            file_size_bytes=image["file_size"],
             width=width,
             height=height,
             uploaded_by=user_id
@@ -67,6 +73,52 @@ def upload_productMedia(image_info:ProductMediaShema, session:SessionDep, user_i
         session.refresh(image_info)
 
         return image_info
+    
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail="unexpected error occured"
+        )
+
+
+
+# video upload
+# this function sends the image to R2 and and stores the URL in the database
+
+@router.post("/upload/video")
+def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
+    user_id = UUID(user_id)
+
+    if not user_id:
+        raise HTTPException(detail="user_id not found", status_code=404)
+    
+    video_meta_data = get_video_metadata(file)
+
+    #1. Validate image
+    if video_meta_data["width"] == None and video_meta_data["height"] == None :
+        raise HTTPException(status_code=400, detail="Invalid video file")
+
+    #2. upload image to cloud flare r2
+    video = upload_file_to_r2(file=file, folder="Videos")
+
+    #3. return structure for image metadata
+    try:
+        video_info = Media(
+            r2_key=video["object_key"],
+            mime_type=video["mime_type"],
+            file_size_bytes=video["file_size"],
+            width=video_meta_data["width"],
+            height=video_meta_data["height"],
+            duration=video_meta_data["duration"],
+            uploaded_by=user_id
+        )
+
+        session.add(video_info)
+        session.commit()
+        session.refresh(video_info)
+
+        return video_info
+    
     except Exception as e:
         raise HTTPException(
             status_code=500,
