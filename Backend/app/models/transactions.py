@@ -2,8 +2,8 @@ from sqlmodel import SQLModel, Field
 from sqlalchemy import SmallInteger
 import uuid
 from enum import Enum
-from datetime import datetime
-from sqlalchemy import DateTime, Numeric, String, Text, func, text
+from datetime import datetime, timezone
+from sqlalchemy import Numeric, String, Text, func, text
 from decimal import Decimal
 from typing import Optional
 
@@ -87,8 +87,6 @@ class Order(SQLModel, table=True):
     order_status: OrderStatus = Field(
         default=OrderStatus.PENDING,
         nullable=False,
-        sa_type=String(24),
-        sa_column_kwargs={"server_default": "pending"},
     )
     total_amount: Decimal = Field(
         nullable=False,
@@ -100,8 +98,7 @@ class Order(SQLModel, table=True):
     )
     created_at: datetime = Field(
         nullable=False,
-        sa_type=DateTime(timezone=True),
-        sa_column_kwargs={"server_default": func.now()},
+        default_factory=lambda: datetime.now(timezone.utc)
     )
 
 # Order Items
@@ -166,17 +163,14 @@ class Delivery(SQLModel, table=True):
         default=DeliveryStatus.PREPARING,
         nullable=False,
         sa_type=String(24),
-        sa_column_kwargs={"server_default": "preparing"},
     )
     dispatched_at: Optional[datetime] = Field(
-        default=None,
         nullable=True,
-        sa_type=DateTime(timezone=True),
+       default_factory=lambda: datetime.now(timezone.utc),
     )
     delivered_at: Optional[datetime] = Field(
-        default=None,
         nullable=True,
-        sa_type=DateTime(timezone=True),
+       default_factory=lambda: datetime.now(timezone.utc),
     )
 
 
@@ -218,18 +212,12 @@ class Payment(SQLModel, table=True):
         default=PaymentStatus.INITIATED,
         nullable=False,
         sa_type=String(24),
-        sa_column_kwargs={"server_default": "initiated"},
     )
     created_at: datetime = Field(
         nullable=False,
-        sa_type=DateTime(timezone=True),
-        sa_column_kwargs={"server_default": func.now()},
+        default_factory=lambda: datetime.now(timezone.utc),
     )
     updated_at: datetime = Field(
         nullable=False,
-        sa_type=DateTime(timezone=True),
-        sa_column_kwargs={
-            "server_default": func.now(),
-            "onupdate": func.now(),
-        },
+        default_factory=lambda: datetime.now(timezone.utc),
     )

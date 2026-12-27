@@ -11,6 +11,9 @@ argon2-cffi
 
 # JWT token creation and verification
 python-jose[cryptography]
+urllib3 
+pillow
+av
 
 # Async HTTP client — used to call Firebase REST API
 httpx

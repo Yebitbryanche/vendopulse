@@ -50,26 +50,23 @@ class Users(SQLModel, table=True):
     phone_verified starts as False. It becomes True only after the user
     successfully enters the OTP we sent to their phone.
     """
-    __tablename__ = "Users"
-
     # uuid4 (no parentheses!) is passed as a callable — SQLModel calls it
     # each time a new row is created, giving every user a unique id.
     # BUG IN ORIGINAL: uuid.uuid4() WITH parentheses runs once at import time,
     # meaning every user would get the exact same id. Fixed here.
-    id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
-        primary_key=True,
-        index=True,
-        nullable=False,
-    )
-    email: EmailStr | None = Field(default=None, unique=True, nullable=True)
-    phone: str = Field(unique=True, nullable=False)
-    full_name: str = Field(nullable=False)
-    password_hash: str = Field(nullable=False)          # argon2 hash, never plain text
+    __tablename__ = "Users"
+
+    id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
+    email:EmailStr = Field(unique=True, nullable=True,)
+    phone:str = Field(unique=True, nullable=True)
+    full_name:str = Field(unique=False, nullable=False)
+    password_hash:str = Field(nullable=False)
+    email_verified_at:datetime = Field(nullable=True)
     phone_verified: bool = Field(default=False, nullable=False)  # True after OTP confirmed
-    user_image_id: uuid.UUID | None = Field(default=None, foreign_key="Media.id", nullable=True)
-    created_at: datetime = Field(default_factory=_utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=_utcnow, nullable=False)
+    user_image_id:uuid.UUID = Field(foreign_key=("Media.id"), index=True, nullable=True)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
+    updated_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
+
 
 
 # ── OTP_Codes ─────────────────────────────────────────────────────────────────
@@ -105,13 +102,13 @@ class Verification_Tokens(SQLModel, table=True):
     """Long-lived tokens for email verification or password reset (future use)."""
     __tablename__ = "Verification_Tokens"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, nullable=False, index=True)
-    user_id: uuid.UUID = Field(foreign_key="Users.id", index=True)
-    token_hash: str = Field(nullable=False, index=True)
-    purpose: Verification_Purpose = Field(nullable=False, default=Verification_Purpose.ACCESS)
-    expires_at: datetime = Field(nullable=False)
-    used_at: datetime | None = Field(default=None, nullable=True)
-    created_at: datetime = Field(default_factory=_utcnow, nullable=False)
+    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4, nullable=False, index=True)
+    user_id:uuid.UUID = Field(foreign_key=("Users.id"),index=True)
+    token_hash:str = Field(nullable=False, index=True)
+    purpose:Verification_Purpose = Field(nullable=False, default=Verification_Purpose.ACCESS)
+    expires_at:datetime = Field(nullable=False)
+    used_at:datetime = Field(nullable=True)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 
 # ── Store & Subscriptions ─────────────────────────────────────────────────────
@@ -119,29 +116,29 @@ class Verification_Tokens(SQLModel, table=True):
 class Store(SQLModel, table=True):
     __tablename__ = "Stores"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, nullable=False, index=True)
-    user_id: uuid.UUID = Field(foreign_key="Users.id", index=True)
-    subscription_id: uuid.UUID = Field(nullable=False, foreign_key="Subscriptions.id", unique=True)
-    slug: str = Field(unique=True, nullable=False)
-    business_name: str = Field(nullable=False)
-    description: str | None = Field(default=None, nullable=True)
-    logo_media_id: uuid.UUID = Field(foreign_key="Media.id", nullable=False, index=True)
-    currency: str = Field(nullable=False, default="FCFA")
-    isactive: bool = Field(nullable=False, default=False)
-    created_at: datetime = Field(default_factory=_utcnow, nullable=False)
-    updated_at: datetime = Field(default_factory=_utcnow, nullable=False)
+    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4, nullable=False, index=True)
+    user_id:uuid.UUID = Field(foreign_key=("Users.id"),index=True)
+    subscription_id:uuid.UUID = Field(nullable=False, foreign_key=("Subscriptions.id"), unique=True)
+    slug:str = Field(unique=True, nullable=False)
+    business_name:str = Field(nullable=False)
+    description:str = Field(nullable=True)
+    logo_media_id:uuid.UUID = Field(foreign_key=("Media.id"), nullable=True, index=True)  # stores must have a logo or image cover
+    currency:str = Field(nullable=False, default='FCFA')
+    isactive:bool = Field(nullable=False, default=False)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
+    updated_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 
 class Subscriptions(SQLModel, table=True):
     __tablename__ = "Subscriptions"
 
-    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, nullable=False, index=True)
-    plan_tier: SubscriptionPlans = Field(default=SubscriptionPlans.FREE, nullable=False)
-    product_limit: int = Field(nullable=False, default=30)
-    ai_image_limits: int = Field(nullable=False, default=10)
-    ai_video_limits: int = Field(nullable=False, default=5)
-    duration: int = Field(nullable=False, default=30)
-    status: SubscriptionStatus = Field(nullable=False, default=SubscriptionStatus.ACTIVE)
-    current_period_end: datetime = Field(nullable=False)
-    created_at: datetime = Field(default_factory=_utcnow, nullable=False)
-    price: int = Field(nullable=False)
+    id:uuid.UUID = Field(unique=True, primary_key=True, default_factory=uuid.uuid4, nullable=False, index=True)
+    plan_tier:SubscriptionPlans = Field(default=SubscriptionPlans.FREE, nullable=False)
+    product_limit:int = Field(nullable=False, default=30)
+    ai_image_limits:int = Field(nullable=False, default=10)
+    ai_video_limits:int = Field(nullable=False, default=5)
+    duration:int = Field(nullable=False, default=30) # duration of the video clip
+    status:SubscriptionStatus = Field(nullable=False, default=SubscriptionStatus.ACTIVE)
+    current_period_end:datetime = Field(nullable=True)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
+    price:int = Field(nullable=False)

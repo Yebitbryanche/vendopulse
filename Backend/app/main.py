@@ -13,10 +13,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Import all table models so SQLModel knows about them when creating tables
+from app.routers import admin, product
 from app.models.users import Users, OTP_Codes, Verification_Tokens, Store, Subscriptions
 from app.models.inventory import Media, Products, ProductMedia, Post, PostMedia, Events, EventProducts, EventProductMedia
 from app.models.transactions import Cart, CartItems, Order, OrderItems, Delivery, Payment
 from app.models.chats import Conversation, Messages, Leads
+from .db import create_db_and_tables, get_session
+from sqlmodel import Session, text
+from app.schemas.posts import ProductCreate
+from app.db import SessionDep
+from app.models.inventory import Products
 
 from app.db import create_db_and_tables, get_session, SessionDep
 from app.routers import auth                # our authentication routes
@@ -38,6 +44,11 @@ async def lifespan(app: FastAPI):
 
 
 # ── Create the FastAPI application ───────────────────────────────────────────
+app = FastAPI(
+    title="VendoPulse API",
+    version="1.0.0",
+    lifespan=lifespan,
+)
 # CORS middleware is added here via the constructor so it wraps the entire app.
 # This ensures preflight OPTIONS requests are handled before hitting any route.
 #
@@ -45,11 +56,6 @@ async def lifespan(app: FastAPI):
 # requests from one origin (localhost:5173) to another (localhost:8000) unless
 # the server explicitly says it's allowed.
 
-app = FastAPI(
-    title="VendoPulse API",
-    version="1.0.0",
-    lifespan=lifespan,
-)
 
 app.add_middleware(
     CORSMiddleware,
@@ -66,6 +72,8 @@ app.add_middleware(
 # include_router() attaches all routes from that file to the main app.
 
 app.include_router(auth.router)   # mounts /api/auth/register, /api/auth/login, etc.
+app.include_router(product.router)
+app.include_router(admin.router)
 
 
 # ── Health Check ─────────────────────────────────────────────────────────────

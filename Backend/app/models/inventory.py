@@ -2,7 +2,7 @@ from sqlmodel import SQLModel, Field
 from sqlalchemy import SmallInteger
 import uuid
 from enum import Enum
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Enum Types
 class MediaMimeType(str, Enum):
@@ -51,8 +51,9 @@ class Media(SQLModel, table=True):
     width:int = Field(nullable=True)
     height:int = Field(nullable=True)
     blurhash:str = Field(nullable=True)
+    file_length:int = Field(nullable=True)
     uploaded_by:uuid.UUID = Field(foreign_key=("Users.id"))
-    created_at:datetime = Field(nullable=False, default_factory=datetime.now)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 
 # Products
@@ -69,8 +70,8 @@ class Products(SQLModel, table=True):
     discount_price:int = Field(nullable=True)
     stock_quantity:int = Field(nullable=False, default=0)
     is_published:bool = Field(nullable=False, default=True)
-    created_at:datetime = Field(nullable=False, default_factory=datetime.now)
-    updated_at:datetime = Field(nullable=False, default_factory=datetime.now)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
+    updated_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 # product media
 class ProductMedia(SQLModel, table=True):
@@ -93,7 +94,7 @@ class Post(SQLModel, table=True):
     caption:str = Field(nullable=True)
     post_type:PostType = Field(nullable=False, default=PostType.STANDARD)
     expires_at:datetime = Field(nullable=True, index=True)
-    created_at:datetime = Field(nullable=False, default_factory=datetime.now)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 #post media
 class PostMedia(SQLModel, table=True):
@@ -114,7 +115,7 @@ class Events(SQLModel, table=True):
     event_quota:int = Field(nullable=True, default=1 )
     starts_at:datetime = Field(nullable=False, index=True)
     ends_at :datetime = Field(nullable=False, index=True)
-    created_at:datetime = Field(nullable=False, default_factory=datetime.now)
+    created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 # Event Products 
 class EventProducts(SQLModel, table=True):
