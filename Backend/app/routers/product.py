@@ -1,4 +1,5 @@
-from app.schemas.posts import ProductCreate, ProductMediaShema
+from app.schemas.posts import ProductCreate
+from typing import Optional
 from app.db import SessionDep
 from uuid import UUID
 from app.models.inventory import Products, Media
@@ -41,12 +42,12 @@ def createProduct( product:ProductCreate, session:SessionDep, store_id:str) -> P
 # product image upload
 # this function sends the image to R2 and and stores the URL in the database
 
-@router.post("/upload/image")
-def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
-    user_id = UUID(user_id)
+@router.post("/upload/image/{product_id}")
+def upload_productMedia(session:SessionDep, product_id:str, file:UploadFile):
+    product_id = UUID(product_id)
 
-    if not user_id:
-        raise HTTPException(detail="user_id not found", status_code=404)
+    if not product_id:
+        raise HTTPException(detail="product_id not found", status_code=404)
     
     width, height = get_image_dimensions(file)
 
@@ -65,7 +66,7 @@ def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
             file_size_bytes=image["file_size"],
             width=width,
             height=height,
-            uploaded_by=user_id
+            uploaded_by=product_id
         )
 
         session.add(image_info)
@@ -85,12 +86,13 @@ def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
 # video upload
 # this function sends the image to R2 and and stores the URL in the database
 
-@router.post("/upload/video")
-def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
-    user_id = UUID(user_id)
+@router.post("/upload/video/{product_id}")
+def upload_productMedia(session:SessionDep, product_id:str, file:UploadFile):
+    
+    product_id = UUID(product_id)
 
-    if not user_id:
-        raise HTTPException(detail="user_id not found", status_code=404)
+    if not product_id:
+        raise HTTPException(detail="product_id not found", status_code=404)
     
     video_meta_data = get_video_metadata(file)
 
@@ -110,7 +112,7 @@ def upload_productMedia(session:SessionDep, user_id:str, file:UploadFile):
             width=video_meta_data["width"],
             height=video_meta_data["height"],
             duration=video_meta_data["duration"],
-            uploaded_by=user_id
+            uploaded_by=product_id
         )
 
         session.add(video_info)

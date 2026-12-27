@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Import all table models so SQLModel knows about them when creating tables
+from app.routers import admin, product
 from app.models.users import Users, OTP_Codes, Verification_Tokens, Store, Subscriptions
 from app.models.inventory import Media, Products, ProductMedia, Post, PostMedia, Events, EventProducts, EventProductMedia
 from app.models.transactions import Cart, CartItems, Order, OrderItems, Delivery, Payment
@@ -21,7 +22,6 @@ from .db import create_db_and_tables, get_session
 from sqlmodel import Session, text
 from app.schemas.posts import ProductCreate
 from app.db import SessionDep
-from app.routes import product, users, admin
 from app.models.inventory import Products
 
 from app.db import create_db_and_tables, get_session, SessionDep
@@ -73,7 +73,6 @@ app.add_middleware(
 
 app.include_router(auth.router)   # mounts /api/auth/register, /api/auth/login, etc.
 app.include_router(product.router)
-app.include_router(users.router)
 app.include_router(admin.router)
 
 
