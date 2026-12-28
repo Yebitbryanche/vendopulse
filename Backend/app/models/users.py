@@ -68,6 +68,15 @@ class Users(SQLModel, table=True):
     updated_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
 
 
+# Users media
+class UsersMedia(SQLModel, table=True):
+    __tablename__ = "UserMedia"
+
+    user_id:uuid.UUID = Field(foreign_key=("Users.id"), primary_key=True)
+    media_id:uuid.UUID = Field(foreign_key=("Media.id"), primary_key=True)
+    display_order:int = Field(default=0, nullable=False, sa_column_kwargs={"server_default": "0"},)
+
+
 
 # ── OTP_Codes ─────────────────────────────────────────────────────────────────
 
@@ -127,6 +136,15 @@ class Store(SQLModel, table=True):
     isactive:bool = Field(nullable=False, default=False)
     created_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
     updated_at:datetime = Field(nullable=False, default_factory=lambda: datetime.now(timezone.utc))
+
+# Store media
+class StoreMedia(SQLModel, table=True):
+    __tablename__ = "StoreMedia"
+
+    store_id:uuid.UUID = Field(foreign_key=("Stores.id"), primary_key=True)
+    media_id:uuid.UUID = Field(foreign_key=("Media.id"), primary_key=True)
+    display_order:int = Field(default=0, nullable=False, sa_column_kwargs={"server_default": "0"},)
+
 
 
 class Subscriptions(SQLModel, table=True):

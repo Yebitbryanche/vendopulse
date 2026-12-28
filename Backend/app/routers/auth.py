@@ -12,9 +12,11 @@ ROUTES:
 """
 
 import os
+from uuid import UUID
+import logging
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, UploadFile, File
 from pydantic import BaseModel, field_validator
 from sqlmodel import select
 from jose import jwt                    # python-jose: creates and reads JWT tokens
@@ -22,8 +24,12 @@ from argon2 import PasswordHasher       # for hashing and checking passwords
 from argon2.exceptions import VerifyMismatchError
 
 from app.db import SessionDep
-from app.models.users import Users, OTP_Codes
+from app.models.users import Users, OTP_Codes, UsersMedia
+from app.models.inventory import Media
+from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions
 from app.services.otp import generate_otp, hash_otp, verify_otp_hash, otp_expiry, send_otp
+
+logger = logging.getLogger(__name__)
 
 # ── Router ──────────────────────────────────────────────────────────────────
 # APIRouter is like a mini-app; we mount it on the main app in main.py
@@ -239,3 +245,60 @@ def login(body: LoginRequest, session: SessionDep):
             "phoneVerified": user.phone_verified,
         },
     }
+
+
+@router.post("/upload/avatar", status_code=status.HTTP_200_OK)
+
+def upload_product_media(
+    user_id: str,
+    session: SessionDep,
+    file: UploadFile = File(...),
+):
+    """
+    # this function sends the image to R2 and and stores the URL in the database
+    # all media are sent to the Image folder on the cloud"""
+
+    user_id = UUID(user_id)
+    # 1. Verify user exists in DB
+    user = session.exec(select(Users).where(Users.id == user_id)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # 2. Validate image
+    width, height = get_image_dimensions(file)
+    if width is None or height is None:
+        raise HTTPException(status_code=400, detail="Invalid image file")
+
+    # 3. Upload image to Cloudflare R2
+    image = upload_file_to_r2(file=file, folder="Images")
+
+    # 4. Save metadata & link to user
+    try:
+        image_info = Media(
+            r2_key=image["object_key"],
+            mime_type=image["mime_type"],
+            file_size_bytes=image["file_size"],
+            width=width,
+            height=height,
+            uploaded_by=user.id,
+        )
+        session.add(image_info)
+        session.flush()  # Populates image_info.id
+
+        user_media = UsersMedia(
+            user_id=user_id,
+            media_id=image_info.id,
+        )
+        session.add(user_media)
+        session.commit()
+        session.refresh(image_info)
+
+        return image_info
+
+    except Exception as e:
+        session.rollback()
+        logger.exception("Failed to save product media metadata")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unexpected error occurred: {str(e)}",
+        ) from e
