@@ -1,14 +1,19 @@
-from app.schemas.posts import ProductCreate
-from typing import Optional
-from app.db import SessionDep
 from uuid import UUID
-from app.models.inventory import Products, Media
-from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
+from typing import Optional
+from sqlmodel import select
 from fastapi import APIRouter, HTTPException, UploadFile, File
+import logging
 
+from app.db import SessionDep
+from app.schemas.posts import ProductCreate
+from app.models.inventory import Products, Media, ProductMedia
+from app.models.users import Store
+from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
-    prefix="/products",
+    prefix="/api/products",
     tags=["Products"]
 )
 
@@ -40,25 +45,36 @@ def createProduct( product:ProductCreate, session:SessionDep, store_id:str) -> P
 
 
 # product image upload
-# this function sends the image to R2 and and stores the URL in the database
 
 @router.post("/upload/image/{product_id}")
-def upload_productMedia(session:SessionDep, product_id:str, file:UploadFile):
+def upload_product_media(
+    product_id: str,
+    session: SessionDep,
+    file: UploadFile = File(...),
+):
+    """
+    # this function sends the image to R2 and and stores the URL in the database
+    # all media are sent to the Image folder on the cloud"""
+
     product_id = UUID(product_id)
+    # 1. Verify product exists in DB
+    product = session.exec(select(Products).where(Products.id == product_id)).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
 
-    if not product_id:
-        raise HTTPException(detail="product_id not found", status_code=404)
-    
+    # (Optional) Look up the store to get the real user_id if Media.uploaded_by -> Users.id
+    store = session.exec(select(Store).where(Store.id == product.store_id)).first()
+    uploaded_by_id = store.user_id if store else None
+
+    # 2. Validate image
     width, height = get_image_dimensions(file)
-
-    #1. Validate image
-    if width == None and height == None :
+    if width is None or height is None:
         raise HTTPException(status_code=400, detail="Invalid image file")
 
-    #2. upload image to cloud flare r2
+    # 3. Upload image to Cloudflare R2
     image = upload_file_to_r2(file=file, folder="Images")
 
-    #3. return structure for image metadata
+    # 4. Save metadata & link to product
     try:
         image_info = Media(
             r2_key=image["object_key"],
@@ -66,64 +82,25 @@ def upload_productMedia(session:SessionDep, product_id:str, file:UploadFile):
             file_size_bytes=image["file_size"],
             width=width,
             height=height,
-            uploaded_by=product_id
+            uploaded_by=uploaded_by_id,
         )
-
         session.add(image_info)
+        session.flush()  # Populates image_info.id
+
+        product_media = ProductMedia(
+            product_id=product_id,
+            media_id=image_info.id,
+        )
+        session.add(product_media)
         session.commit()
         session.refresh(image_info)
 
         return image_info
-    
+
     except Exception as e:
+        session.rollback()
+        logger.exception("Failed to save product media metadata")
         raise HTTPException(
             status_code=500,
-            detail="unexpected error occured"
-        )
-
-
-
-# video upload
-# this function sends the image to R2 and and stores the URL in the database
-
-@router.post("/upload/video/{product_id}")
-def upload_productMedia(session:SessionDep, product_id:str, file:UploadFile):
-    
-    product_id = UUID(product_id)
-
-    if not product_id:
-        raise HTTPException(detail="product_id not found", status_code=404)
-    
-    video_meta_data = get_video_metadata(file)
-
-    #1. Validate image
-    if video_meta_data["width"] == None and video_meta_data["height"] == None :
-        raise HTTPException(status_code=400, detail="Invalid video file")
-
-    #2. upload image to cloud flare r2
-    video = upload_file_to_r2(file=file, folder="Videos")
-
-    #3. return structure for image metadata
-    try:
-        video_info = Media(
-            r2_key=video["object_key"],
-            mime_type=video["mime_type"],
-            file_size_bytes=video["file_size"],
-            width=video_meta_data["width"],
-            height=video_meta_data["height"],
-            duration=video_meta_data["duration"],
-            uploaded_by=product_id
-        )
-
-        session.add(video_info)
-        session.commit()
-        session.refresh(video_info)
-
-        return video_info
-    
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail="unexpected error occured"
-        )
-
+            detail=f"Unexpected error occurred: {str(e)}",
+        ) from e

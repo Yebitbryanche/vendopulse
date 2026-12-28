@@ -1,7 +1,7 @@
 from typing import Optional
 from sqlmodel import SQLModel
 from uuid import UUID
-from app.models.inventory import MediaMimeType
+from app.models.inventory import MediaMimeType, PostType
 from app.models.inventory import ProductCategory,StoreKeepingIdentifire
 
 
@@ -26,3 +26,12 @@ class ProductMediaShema(SQLModel):
     width:int
     height:int
     uploaded_by:UUID
+
+"""
+the schema below represents the upload schema for a post
+"""
+
+class PostCreate(SQLModel):
+    caption:str
+    post_type:PostType
+    
