@@ -7,6 +7,10 @@ from app.schemas.posts import PostCreate
 from app.models.users import Store
 from app.models.inventory import Post, Media, PostMedia
 from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
+from dotenv import load_dotenv
+from google import genai
+
+load_dotenv()
 
 
 logger = logging.getLogger(__name__)
@@ -161,4 +165,13 @@ def upload_productMedia(session:SessionDep, post_id:str, file:UploadFile):
         ) from e
 
 
-    
+@router.get("/response")
+def get_response():
+    client = genai.Client()
+
+    response = client.models.generate_content(
+        model="gemini-4-hydrogen",
+        contents="Write a 1-sentence product description for a wireless mechanical keyboard"
+    )
+
+    return response
