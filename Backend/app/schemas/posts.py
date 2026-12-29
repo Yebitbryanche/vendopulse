@@ -1,6 +1,7 @@
 from typing import Optional
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, Field
 from uuid import UUID
+from datetime import datetime
 from app.models.inventory import MediaMimeType, PostType
 from app.models.inventory import ProductCategory,StoreKeepingIdentifire
 
@@ -18,7 +19,6 @@ class ProductCreate(SQLModel):
 
 
 # product media schema
-
 class ProductMediaShema(SQLModel):
     r2_key:str
     mime_type:MediaMimeType
@@ -27,6 +27,26 @@ class ProductMediaShema(SQLModel):
     height:int
     uploaded_by:UUID
 
+class ProductUpdate(SQLModel):
+    sku: str | None = None
+    name: str | None = None
+    description: str | None = None
+    category: str | None = None
+    price_amount: float | None = None
+    discount_price: float | None = None
+    stock_quantity: int | None = None
+    is_published: bool | None = None
+
+
+
+class ExtractedProductData(SQLModel):
+    name: str = Field(description="Concise, catchy product title")
+    description: str = Field(description="Clear marketing description based on the image")
+    category: str = Field(description="Best matching category, e.g. electronics, fashion, home")
+    suggested_price_amount: float = Field(description="Estimated numeric price, or 0 if unclear")
+    stock_quantity: int = Field(default=1, description="Suggested initial stock quantity")
+    sku:StoreKeepingIdentifire = Field(description="suggested initial stock keeping unit")
+
 """
 the schema below represents the upload schema for a post
 """
@@ -34,4 +54,33 @@ the schema below represents the upload schema for a post
 class PostCreate(SQLModel):
     caption:str
     post_type:PostType
+
+class MediaItemRead(SQLModel):
+    id: UUID
+    r2_key: str
+    url: str
+    mime_type: str | None = None
+    width: int | None = None
+    height: int | None = None
+    file_length: float | None = None
+
+
+class PostWithMediaRead(SQLModel):
+    id: UUID
+    store_id: UUID
+    caption: str | None = None
+    post_type: str
+    created_at: datetime
+    expires_at: datetime | None = None
+    media: list[MediaItemRead] = []
+
+
+class PaginatedPostsResponse(SQLModel):
+    items: list[PostWithMediaRead]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+    has_next: bool
+    has_prev: bool
     
