@@ -61,7 +61,7 @@ class Products(SQLModel, table=True):
     __tablename__ = "Products"
 
     id:uuid.UUID = Field(unique=True, default_factory=uuid.uuid4, primary_key=True, index=True, nullable=False)
-    store_id:uuid.UUID = Field(unique=True, nullable=False, foreign_key=("Stores.id"))
+    store_id:uuid.UUID = Field(nullable=False, foreign_key=("Stores.id"))
     sku:StoreKeepingIdentifire = Field(nullable=False, default=StoreKeepingIdentifire.PICIES)
     name:str = Field(nullable=False, index=True)
     description:str = Field(nullable=False)
