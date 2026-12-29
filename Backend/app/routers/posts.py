@@ -1,9 +1,12 @@
-from fastapi import APIRouter, status, HTTPException, UploadFile
-from uuid import UUID
+import math
+import os
 import logging
+from uuid import UUID
+from fastapi import APIRouter, status, HTTPException, UploadFile, Query
+from sqlalchemy import func
 from sqlmodel import select
 from app.db import SessionDep
-from app.schemas.posts import PostCreate
+from app.schemas.posts import PostCreate, PostWithMediaRead, PaginatedPostsResponse, MediaItemRead
 from app.models.users import Store
 from app.models.inventory import Post, Media, PostMedia
 from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
@@ -44,7 +47,7 @@ def crete_post(store_id:str, post:PostCreate, session:SessionDep ):
 # post Media 
 
 @router.post("/upload/media/{post_id}", status_code=status.HTTP_200_OK)
-def upload_media(file:UploadFile, post_id:str, session:SessionDep):
+def upload_post_media(file:UploadFile, post_id:str, session:SessionDep):
     """
     image Upload for specific posts
     # endpoint: /api/posts/upload/media/{post_id}
@@ -105,7 +108,7 @@ def upload_media(file:UploadFile, post_id:str, session:SessionDep):
 # this function sends the image to R2 and and stores the URL in the database
 
 @router.post("/upload/video/{post_id}", status_code=status.HTTP_200_OK)
-def upload_productMedia(session:SessionDep, post_id:str, file:UploadFile):
+def upload_post_video(session:SessionDep, post_id:str, file:UploadFile):
     """
     image Upload for specific posts
     # endpoint: /api/posts/upload/video/{post_id}
@@ -164,3 +167,95 @@ def upload_productMedia(session:SessionDep, post_id:str, file:UploadFile):
             detail=f"unexpected error occured {str(e)}"
         ) from e
 
+
+#___________________Get Posts_________________________________________
+
+R2_PUBLIC_DOMAIN = os.getenv("R2_PUBLIC_DOMAIN", "").rstrip("/")
+
+
+def build_media_url(r2_key: str) -> str:
+    return f"{R2_PUBLIC_DOMAIN}/{r2_key.lstrip('/')}" if R2_PUBLIC_DOMAIN else r2_key
+
+
+@router.get("/", response_model=PaginatedPostsResponse)
+def get_posts_with_media(
+    session: SessionDep,
+    page: int = Query(1, ge=1, description="Page number (starts at 1)"),
+    limit: int = Query(10, ge=1, le=50, description="Number of posts per page"),
+    store_id: UUID | None = Query(None, description="Optional filter by store"),
+):
+    """
+    Returns paginated posts (newest first) along with their associated Media records.
+    """
+    # 1. Build base filter
+    base_filter = []
+    if store_id:
+        base_filter.append(Post.store_id == store_id)
+
+    # 2. Count total matching posts
+    count_stmt = select(func.count()).select_from(Post)
+    if base_filter:
+        count_stmt = count_stmt.where(*base_filter)
+    total = session.exec(count_stmt).one()
+
+    total_pages = math.ceil(total / limit) if total > 0 else 0
+    offset = (page - 1) * limit
+
+    # 3. Fetch the current page of posts
+    posts_stmt = (
+        select(Post)
+        .order_by(Post.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    if base_filter:
+        posts_stmt = posts_stmt.where(*base_filter)
+
+    posts = session.exec(posts_stmt).all()
+
+    # 4. Batch-load all media for the fetched posts in a single query
+    media_by_post: dict[UUID, list[MediaItemRead]] = {}
+    if posts:
+        post_ids = [post.id for post in posts]
+        media_rows = session.exec(
+            select(PostMedia.post_id, Media)
+            .join(Media, PostMedia.media_id == Media.id)
+            .where(PostMedia.post_id.in_(post_ids))
+        ).all()
+
+        for post_id, media in media_rows:
+            media_by_post.setdefault(post_id, []).append(
+                MediaItemRead(
+                    id=media.id,
+                    r2_key=media.r2_key,
+                    url=build_media_url(media.r2_key),
+                    mime_type=media.mime_type,
+                    width=media.width,
+                    height=media.height,
+                    file_length=media.file_length,
+                )
+            )
+
+    # 5. Assemble response
+    items = [
+        PostWithMediaRead(
+            id=post.id,
+            store_id=post.store_id,
+            caption=post.caption,
+            post_type=post.post_type.value if hasattr(post.post_type, "value") else post.post_type,
+            created_at=post.created_at,
+            expires_at=post.expires_at,
+            media=media_by_post.get(post.id, []),
+        )
+        for post in posts
+    ]
+
+    return PaginatedPostsResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+        has_next=page < total_pages,
+        has_prev=page > 1,
+    )
