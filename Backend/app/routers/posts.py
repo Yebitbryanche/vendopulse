@@ -164,14 +164,3 @@ def upload_productMedia(session:SessionDep, post_id:str, file:UploadFile):
             detail=f"unexpected error occured {str(e)}"
         ) from e
 
-
-@router.get("/response")
-def get_response():
-    client = genai.Client()
-
-    response = client.models.generate_content(
-        model="gemini-4-hydrogen",
-        contents="Write a 1-sentence product description for a wireless mechanical keyboard"
-    )
-
-    return response
