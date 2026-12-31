@@ -10,6 +10,7 @@ import { Cart } from './pages/main/Cart';
 import { Settings } from './pages/main/Settings';
 import { AiStudio } from './pages/seller/AiStudio';
 import { Profile } from './pages/seller/Profile';
+import { NotFoundPage } from './pages/main/404';
 
 function App() {
   return (
@@ -27,7 +28,7 @@ function App() {
         <Route path="/cart" element={<Cart />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/feed" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );

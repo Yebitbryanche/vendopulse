@@ -1,48 +1,79 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, MessageSquare, ShoppingBag, Sparkles, Share2 } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { MainLayout } from '../../components/layout/MainLayout';
+import { PostCard } from '../../components/UI/PostCard';
+import { get_posts } from '../../APIs/posts';
+import type { ProductType } from '../../types/posts';
+import { PostCardSkeleton } from '../../components/UI/Loaders';
 
-const categories = ['All', 'Fashion', 'Electronics', 'Beauty', 'Food & Drinks', 'Home'];
-
-const samplePosts = [
-  {
-    id: 1,
-    seller: 'GlamByNadia',
-    location: 'Buea, Molyko',
-    time: '15m ago',
-    title: 'Organic Shea & Vitamin C Glow Serum',
-    description:
-      'Hydrating daily facial serum crafted for radiant skin. Available for same-day delivery around Molyko and Great Soppo.',
-    price: '8,500 XAF',
-    likes: 42,
-    comments: 9,
-    badge: 'AI Enhanced',
-  },
-  {
-    id: 2,
-    seller: 'Buea Tech Hub',
-    location: 'Douala & Buea',
-    time: '1h ago',
-    title: 'Wireless Noise-Cancelling Headphones Pro',
-    description:
-      '30-hour battery life, deep bass, and fast USB-C charging. Pay securely via MTN MoMo or Orange Money.',
-    price: '25,000 XAF',
-    likes: 87,
-    comments: 14,
-    badge: 'In Stock',
-  },
-];
+const LIMIT = 10;
 
 export const Feed: React.FC = () => {
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [likedIds, setLikedIds] = useState<number[]>([]);
+  const [data, setData] = useState<ProductType[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(true);
+  const [loading, setLoading] = useState(false);       // Initial page load
+  const [loadingMore, setLoadingMore] = useState(false); // Subsequent pages
 
-  const toggleLike = (id: number) => {
-    setLikedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  // Sentinel element observed at the bottom of the feed
+  const loaderRef = useRef<HTMLDivElement | null>(null);
+
+  const fetchPosts = useCallback(async (pageToLoad: number) => {
+    try {
+      if (pageToLoad === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+
+      const response = await get_posts(pageToLoad, LIMIT);
+      const newItems: ProductType[] = response.items ?? [];
+
+      setData((prev) => {
+        if (pageToLoad === 1) return newItems;
+        // Deduplicate by post.id in case React StrictMode fires twice
+        const existingIds = new Set(prev.map((p) => p.id));
+        const uniqueNew = newItems.filter((p) => !existingIds.has(p.id));
+        return [...prev, ...uniqueNew];
+      });
+
+      setHasNext(Boolean(response.has_next));
+    } catch (error: any) {
+      console.error(error?.response?.data ?? error);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, []);
+
+  // Load whenever `page` increments
+  useEffect(() => {
+    fetchPosts(page);
+  }, [page, fetchPosts]);
+
+  // Observe the bottom sentinel to trigger the next page
+  useEffect(() => {
+    const sentinel = loaderRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const firstEntry = entries[0];
+        if (firstEntry.isIntersecting && hasNext && !loading && !loadingMore) {
+          setPage((prev) => prev + 1);
+        }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // Start fetching 200px before hitting the bottom
+        threshold: 0,
+      }
     );
-  };
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNext, loading, loadingMore]);
 
   return (
     <MainLayout>
@@ -65,108 +96,53 @@ export const Feed: React.FC = () => {
         </Link>
       </div>
 
-      {/* Category Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-4">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer ${
-              selectedCategory === cat
-                ? 'bg-purple-600 text-white'
-                : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
       {/* Product Feed Cards */}
-      <div className="space-y-5">
-        {samplePosts.map((post) => {
-          const isLiked = likedIds.includes(post.id);
-          return (
-            <article
-              key={post.id}
-              className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs"
-            >
-              <div className="p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-orange-400 to-purple-600 text-white flex items-center justify-center font-bold text-sm">
-                    {post.seller[0]}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-900">
-                      {post.seller}
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      {post.location} • {post.time}
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-purple-50 px-2.5 py-1 text-[11px] font-medium text-purple-700">
-                  {post.badge}
-                </span>
-              </div>
+      {loading && data.length === 0 ? (
+        <div className="space-y-5">
+          <PostCardSkeleton />
+          <PostCardSkeleton />
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {data.map((post) => (
+            <div key={post.id} className="space-y-5">
+              {post.media.map((image) => (
+                <PostCard
+                  key={image.id}
+                  storeName={post.store.business_name}
+                  avatarUrl={post.store.logo_url}
+                  imageUrl={image.url}
+                  mimeType={image.mime_type}
+                  caption={post.caption}
+                  comments={[
+                    {
+                      id: 1,
+                      author: 'Sarah',
+                      text: 'Love the colors! How much is the set?',
+                      avatarUrl:
+                        'https://pub-2f3570f8b7c14ffea70def1701b113ec.r2.dev/Images/4d9122ef-90fc-4f1d-99b9-f9cc15a4630b.jpg',
+                    },
+                    { id: 2, author: 'David', text: 'Do you deliver to Douala?' },
+                  ]}
+                />
+              ))}
+            </div>
+          ))}
 
-              <div className="h-56 bg-gradient-to-br from-purple-100 via-pink-50 to-orange-100 flex flex-col items-center justify-center px-6 text-center">
-                <ShoppingBag className="w-10 h-10 text-purple-600 mb-2" />
-                <p className="text-sm font-semibold text-gray-800">{post.title}</p>
-                <p className="text-xs text-gray-500 mt-1">Product Image Preview</p>
-              </div>
+          {/* Skeleton shown while fetching next page */}
+          {loadingMore && <PostCardSkeleton showComment={false} />}
 
-              <div className="p-4">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h4 className="font-bold text-base text-gray-900">{post.title}</h4>
-                  <span className="text-sm font-bold text-purple-600 shrink-0">
-                    {post.price}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-600 leading-relaxed mb-4">
-                  {post.description}
-                </p>
+          {/* Invisible sentinel observed by IntersectionObserver */}
+          {hasNext && <div ref={loaderRef} className="h-4" />}
 
-                <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => toggleLike(post.id)}
-                      className={`flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
-                        isLiked ? 'text-pink-600' : 'text-gray-600 hover:text-gray-900'
-                      }`}
-                    >
-                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-pink-600' : ''}`} />
-                      <span>{post.likes + (isLiked ? 1 : 0)}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-gray-900"
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                      <span>{post.comments}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-gray-900"
-                    >
-                      <Share2 className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <Link
-                    to="/cart"
-                    className="rounded-lg bg-purple-600 px-4 py-2 text-xs font-semibold text-white hover:bg-purple-700 transition"
-                  >
-                    Buy Now
-                  </Link>
-                </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+          {/* End of feed message */}
+          {!hasNext && data.length > 0 && (
+            <p className="text-center text-xs text-gray-400 py-6">
+              You&apos;ve reached the end of the feed.
+            </p>
+          )}
+        </div>
+      )}
     </MainLayout>
   );
 };
