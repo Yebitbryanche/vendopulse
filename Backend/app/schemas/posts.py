@@ -55,6 +55,15 @@ class PostCreate(SQLModel):
     caption:str
     post_type:PostType
 
+
+class StoreSummaryRead(SQLModel):
+    id: UUID
+    business_name: str
+    slug: str | None = None
+    logo_media_id: UUID | None = None
+    logo_url: str | None = None
+
+
 class MediaItemRead(SQLModel):
     id: UUID
     r2_key: str
@@ -68,6 +77,7 @@ class MediaItemRead(SQLModel):
 class PostWithMediaRead(SQLModel):
     id: UUID
     store_id: UUID
+    store:StoreSummaryRead
     caption: str | None = None
     post_type: str
     created_at: datetime

@@ -6,12 +6,11 @@ from fastapi import APIRouter, status, HTTPException, UploadFile, Query
 from sqlalchemy import func
 from sqlmodel import select
 from app.db import SessionDep
-from app.schemas.posts import PostCreate, PostWithMediaRead, PaginatedPostsResponse, MediaItemRead
+from app.schemas.posts import PostCreate, PostWithMediaRead, PaginatedPostsResponse, MediaItemRead, StoreSummaryRead
 from app.models.users import Store
 from app.models.inventory import Post, Media, PostMedia
 from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
 from dotenv import load_dotenv
-from google import genai
 
 load_dotenv()
 
@@ -111,16 +110,16 @@ def upload_post_media(file:UploadFile, post_id:str, session:SessionDep):
 def upload_post_video(session:SessionDep, post_id:str, file:UploadFile):
     """
     image Upload for specific posts
-    # endpoint: /api/posts/upload/video/{post_id}
-    # parameters: file, post_id
-    # method: POST"""
+    - endpoint: /api/posts/upload/video/{post_id}
+    - parameters: file, post_id
+    - method: POST"""
 
     post_id = UUID(post_id)
     post = session.exec(select(Post).where(Post.id == post_id)).first()
     store = session.exec(select(Store).where(Store.id == post.store_id)).first()
     uploaded_by = store.user_id
 
-    if not post_id:
+    if not post:
         raise HTTPException(detail="post not found", status_code=status.HTTP_400_BAD_REQUEST)
     
     video_meta_data = get_video_metadata(file)
@@ -170,23 +169,22 @@ def upload_post_video(session:SessionDep, post_id:str, file:UploadFile):
 
 #___________________Get Posts_________________________________________
 
-R2_PUBLIC_DOMAIN = os.getenv("R2_PUBLIC_DOMAIN", "").rstrip("/")
+FILE_ACCESS_UR = os.getenv("FILE_ACCESS_UR", "").rstrip("/")
 
 
 def build_media_url(r2_key: str) -> str:
-    return f"{R2_PUBLIC_DOMAIN}/{r2_key.lstrip('/')}" if R2_PUBLIC_DOMAIN else r2_key
+    return f"{FILE_ACCESS_UR}/{r2_key.lstrip('/')}" if FILE_ACCESS_UR else r2_key
 
 
-@router.get("/", response_model=PaginatedPostsResponse)
+from sqlalchemy.orm import aliased
+
+@router.get("/all", response_model=PaginatedPostsResponse)
 def get_posts_with_media(
     session: SessionDep,
     page: int = Query(1, ge=1, description="Page number (starts at 1)"),
     limit: int = Query(10, ge=1, le=50, description="Number of posts per page"),
     store_id: UUID | None = Query(None, description="Optional filter by store"),
 ):
-    """
-    Returns paginated posts (newest first) along with their associated Media records.
-    """
     # 1. Build base filter
     base_filter = []
     if store_id:
@@ -201,9 +199,12 @@ def get_posts_with_media(
     total_pages = math.ceil(total / limit) if total > 0 else 0
     offset = (page - 1) * limit
 
-    # 3. Fetch the current page of posts
+    # 3. Fetch posts, their Store, and the Store's logo Media
+    LogoMedia = aliased(Media)
     posts_stmt = (
-        select(Post)
+        select(Post, Store, LogoMedia)
+        .join(Store, Post.store_id == Store.id)
+        .outerjoin(LogoMedia, Store.logo_media_id == LogoMedia.id)
         .order_by(Post.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -211,12 +212,12 @@ def get_posts_with_media(
     if base_filter:
         posts_stmt = posts_stmt.where(*base_filter)
 
-    posts = session.exec(posts_stmt).all()
+    post_store_rows = session.exec(posts_stmt).all()
 
     # 4. Batch-load all media for the fetched posts in a single query
     media_by_post: dict[UUID, list[MediaItemRead]] = {}
-    if posts:
-        post_ids = [post.id for post in posts]
+    if post_store_rows:
+        post_ids = [post.id for post, _, _ in post_store_rows]
         media_rows = session.exec(
             select(PostMedia.post_id, Media)
             .join(Media, PostMedia.media_id == Media.id)
@@ -241,13 +242,20 @@ def get_posts_with_media(
         PostWithMediaRead(
             id=post.id,
             store_id=post.store_id,
+            store=StoreSummaryRead(
+                id=store.id,
+                business_name=store.business_name,
+                slug=store.slug,
+                logo_media_id=store.logo_media_id,
+                logo_url=build_media_url(logo_media.r2_key) if logo_media else None,
+            ),
             caption=post.caption,
             post_type=post.post_type.value if hasattr(post.post_type, "value") else post.post_type,
             created_at=post.created_at,
             expires_at=post.expires_at,
             media=media_by_post.get(post.id, []),
         )
-        for post in posts
+        for post, store, logo_media in post_store_rows
     ]
 
     return PaginatedPostsResponse(
@@ -258,4 +266,4 @@ def get_posts_with_media(
         total_pages=total_pages,
         has_next=page < total_pages,
         has_prev=page > 1,
-    )
+    )  

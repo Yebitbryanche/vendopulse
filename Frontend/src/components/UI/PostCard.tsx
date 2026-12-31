@@ -1,7 +1,15 @@
-import { HeartIcon, ShareIcon, PhoneIcon } from "@heroicons/react/20/solid";
+import {
+  HeartIcon,
+  ShareIcon,
+  PlayIcon,
+  SpeakerWaveIcon,
+  SpeakerXMarkIcon,
+} from "@heroicons/react/20/solid";
 import { ChatBubbleLeftEllipsisIcon } from "@heroicons/react/24/solid";
 import { LucideEllipsis } from "lucide-react";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+
+const R2_BASE_URL = "https://pub-2f3570f8b7c14ffea70def1701b113ec.r2.dev";
 
 export interface PostComment {
   id?: string | number;
@@ -14,7 +22,10 @@ interface PostCardProps {
   storeName: string;
   avatarUrl: string;
   caption: string;
-  imageUrl: string;
+  imageUrl: string; // Can be either an image or video R2 key / path
+  mimeType?: string; // e.g. "video/mp4" or "image/jpeg"
+  mediaType?: "image" | "video"; // Optional explicit override
+  posterUrl?: string; // Optional thumbnail for videos
   comments?: PostComment[];
   onLike?: () => void;
   onComment?: () => void;
@@ -22,11 +33,30 @@ interface PostCardProps {
   onMenuClick?: () => void;
 }
 
+const isVideoAsset = (
+  url: string,
+  mimeType?: string,
+  mediaType?: "image" | "video"
+) => {
+  if (mediaType) return mediaType === "video";
+  if (mimeType) return mimeType.startsWith("video/");
+  return /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url);
+};
+
+const resolveR2Url = (path?: string) => {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  return `${R2_BASE_URL}/${path.replace(/^\/+/, "")}`;
+};
+
 export const PostCard: React.FC<PostCardProps> = ({
   storeName,
   avatarUrl,
   caption,
   imageUrl,
+  mimeType,
+  mediaType,
+  posterUrl,
   comments = [],
   onLike,
   onComment,
@@ -34,10 +64,40 @@ export const PostCard: React.FC<PostCardProps> = ({
   onMenuClick,
 }) => {
   const [liked, setLiked] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const isVideo = isVideoAsset(imageUrl, mimeType, mediaType);
+  const fullMediaUrl = resolveR2Url(imageUrl);
+  const fullAvatarUrl = resolveR2Url(avatarUrl);
+  const fullPosterUrl = posterUrl ? resolveR2Url(posterUrl) : undefined;
 
   const handleLike = () => {
     setLiked((prev) => !prev);
     onLike?.();
+  };
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused) {
+      video.play();
+      setIsPlaying(true);
+    } else {
+      video.pause();
+      setIsPlaying(false);
+    }
+  };
+
+  const toggleMute = (e: React.MouseEvent) => {
+    e.stopPropagation(); // Don't trigger play/pause when toggling mute
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = !video.muted;
+    setIsMuted(video.muted);
   };
 
   const firstComment = comments.length > 0 ? comments[0] : null;
@@ -48,7 +108,7 @@ export const PostCard: React.FC<PostCardProps> = ({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src={avatarUrl}
+            src={fullAvatarUrl}
             alt={storeName}
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover shrink-0 border border-neutral-200 cursor-pointer"
           />
@@ -58,12 +118,12 @@ export const PostCard: React.FC<PostCardProps> = ({
         </div>
 
         <button
-            type="button"
-            onClick={onMenuClick}
-            aria-label="More options"
-            className="p-1.5 rounded-full text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer"
-            >
-            <LucideEllipsis size={25} className="text-text" />
+          type="button"
+          onClick={onMenuClick}
+          aria-label="More options"
+          className="p-1.5 rounded-full text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer"
+        >
+          <LucideEllipsis size={25} className="text-text" />
         </button>
       </div>
 
@@ -74,16 +134,59 @@ export const PostCard: React.FC<PostCardProps> = ({
         </p>
       )}
 
-      {/* Image + Floating Bottom-Left Action Cutout */}
+      {/* Media (Image or Video) + Floating Bottom-Left Action Cutout */}
       <div className="relative w-full aspect-[4/3] sm:aspect-square rounded-[24px] overflow-hidden bg-neutral-100">
-        <img
-          src={imageUrl}
-          alt={caption || storeName}
-          className="w-full h-full object-cover"
-        />
+        {isVideo ? (
+          <div
+            onClick={togglePlay}
+            className="relative w-full h-full cursor-pointer bg-black"
+          >
+            <video
+              ref={videoRef}
+              src={fullMediaUrl}
+              poster={fullPosterUrl}
+              muted={isMuted}
+              loop
+              playsInline
+              preload="metadata"
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              className="w-full h-full object-cover"
+            />
+
+            {/* Center Play Overlay (shown when paused) */}
+            {!isPlaying && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/20 transition-opacity">
+                <div className="w-14 h-14 rounded-full bg-black/60 backdrop-blur-xs flex items-center justify-center text-white shadow-lg">
+                  <PlayIcon className="w-7 h-7 translate-x-0.5" />
+                </div>
+              </div>
+            )}
+
+            {/* Top-Right Mute/Unmute Toggle */}
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={isMuted ? "Unmute video" : "Mute video"}
+              className="absolute top-3 right-3 p-2 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-xs transition-colors cursor-pointer"
+            >
+              {isMuted ? (
+                <SpeakerXMarkIcon className="w-4 h-4" />
+              ) : (
+                <SpeakerWaveIcon className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        ) : (
+          <img
+            src={fullMediaUrl}
+            alt={caption || storeName}
+            className="w-full h-full object-cover"
+          />
+        )}
 
         {/* White notched action bar */}
-        <div className="absolute bottom-0 left-0 flex items-center gap-5 sm:gap-7 bg-white pt-3 pb-2.5 pl-4 pr-6 rounded-tr-[28px]">
+        <div className="absolute bottom-0 left-0 z-10 flex items-center gap-5 sm:gap-7 bg-white pt-3 pb-2.5 pl-4 pr-6 rounded-tr-[28px]">
           {/* Inverted corner curve - Top */}
           <svg
             className="pointer-events-none absolute -top-5 left-0 w-5 h-5 text-white"
@@ -108,10 +211,10 @@ export const PostCard: React.FC<PostCardProps> = ({
             onClick={handleLike}
             aria-label="Like post"
             className={`transition-transform active:scale-90 cursor-pointer ${
-              liked ? "text-rose-500" : "text-neutral-700 hover:text-neutral-950"
+              liked ? "text-rose-500" : "text-text hover:text-neutral-950"
             }`}
           >
-            <HeartIcon width={24} className="text-text"/>
+            <HeartIcon width={24} />
           </button>
 
           {/* Comment */}
@@ -119,9 +222,9 @@ export const PostCard: React.FC<PostCardProps> = ({
             type="button"
             onClick={onComment}
             aria-label="Comment on post"
-            className="text-neutral-700 hover:text-neutral-950 transition-transform active:scale-90 cursor-pointer"
+            className="text-text hover:text-neutral-950 transition-transform active:scale-90 cursor-pointer"
           >
-            <ChatBubbleLeftEllipsisIcon width={24} height={24} className="text-text"/>
+            <ChatBubbleLeftEllipsisIcon width={24} height={24} />
           </button>
 
           {/* Share */}
@@ -129,9 +232,9 @@ export const PostCard: React.FC<PostCardProps> = ({
             type="button"
             onClick={onShare}
             aria-label="Share post"
-            className="text-neutral-700 hover:text-neutral-950 transition-transform active:scale-90 cursor-pointer"
+            className="text-text hover:text-neutral-950 transition-transform active:scale-90 cursor-pointer"
           >
-            <ShareIcon width={24} className="text-text"/>
+            <ShareIcon width={24} />
           </button>
         </div>
       </div>

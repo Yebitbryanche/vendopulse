@@ -53,10 +53,12 @@ This endpoint is responsible for uploading media affiliated to this particular s
 """
 @router.post("/image/upload/{store_id}")
 def upload_store_avatar(
-    store_id: UUID,
+    store_id: str,
     session: SessionDep,
     file: UploadFile = File(...),
 ):
+
+    store_id = UUID(store_id)
     store = session.exec(select(Store).where(Store.id == store_id)).first()
     if not store:
         raise HTTPException(status_code=404, detail="Store not found")
@@ -81,6 +83,8 @@ def upload_store_avatar(
         )
         session.add(image_info)
         session.flush()  # Ensures image_info.id is populated
+
+        store.logo_media_id = image_info.id # update store_logo_id
 
         store_media = StoreMedia(
             store_id=store_id,

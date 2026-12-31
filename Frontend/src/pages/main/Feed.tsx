@@ -1,39 +1,79 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Share2 } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { MainLayout } from '../../components/layout/MainLayout';
 import { PostCard } from '../../components/UI/PostCard';
+import { get_posts } from '../../APIs/posts';
+import type { ProductType } from '../../types/posts';
+import { PostCardSkeleton } from '../../components/UI/Loaders';
 
-const samplePosts = [
-  {
-    id: 1,
-    seller: 'GlamByNadia',
-    location: 'Buea, Molyko',
-    time: '15m ago',
-    title: 'Organic Shea & Vitamin C Glow Serum',
-    description:
-      'Hydrating daily facial serum crafted for radiant skin. Available for same-day delivery around Molyko and Great Soppo.',
-    price: '8,500 XAF',
-    likes: 42,
-    comments: 9,
-    badge: 'AI Enhanced',
-  },
-  {
-    id: 2,
-    seller: 'Buea Tech Hub',
-    location: 'Douala & Buea',
-    time: '1h ago',
-    title: 'Wireless Noise-Cancelling Headphones Pro',
-    description:
-      '30-hour battery life, deep bass, and fast USB-C charging. Pay securely via MTN MoMo or Orange Money.',
-    price: '25,000 XAF',
-    likes: 87,
-    comments: 14,
-    badge: 'In Stock',
-  },
-];
+const LIMIT = 10;
 
 export const Feed: React.FC = () => {
+  const [data, setData] = useState<ProductType[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(true);
+  const [loading, setLoading] = useState(false);       // Initial page load
+  const [loadingMore, setLoadingMore] = useState(false); // Subsequent pages
+
+  // Sentinel element observed at the bottom of the feed
+  const loaderRef = useRef<HTMLDivElement | null>(null);
+
+  const fetchPosts = useCallback(async (pageToLoad: number) => {
+    try {
+      if (pageToLoad === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+
+      const response = await get_posts(pageToLoad, LIMIT);
+      const newItems: ProductType[] = response.items ?? [];
+
+      setData((prev) => {
+        if (pageToLoad === 1) return newItems;
+        // Deduplicate by post.id in case React StrictMode fires twice
+        const existingIds = new Set(prev.map((p) => p.id));
+        const uniqueNew = newItems.filter((p) => !existingIds.has(p.id));
+        return [...prev, ...uniqueNew];
+      });
+
+      setHasNext(Boolean(response.has_next));
+    } catch (error: any) {
+      console.error(error?.response?.data ?? error);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, []);
+
+  // Load whenever `page` increments
+  useEffect(() => {
+    fetchPosts(page);
+  }, [page, fetchPosts]);
+
+  // Observe the bottom sentinel to trigger the next page
+  useEffect(() => {
+    const sentinel = loaderRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const firstEntry = entries[0];
+        if (firstEntry.isIntersecting && hasNext && !loading && !loadingMore) {
+          setPage((prev) => prev + 1);
+        }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // Start fetching 200px before hitting the bottom
+        threshold: 0,
+      }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNext, loading, loadingMore]);
 
   return (
     <MainLayout>
@@ -56,26 +96,53 @@ export const Feed: React.FC = () => {
         </Link>
       </div>
 
-
       {/* Product Feed Cards */}
-      <div className="space-y-5">
-        {samplePosts.map((post) => {
-          return (
-            <PostCard 
-            key={post.id}
-            storeName={post.seller}
-            avatarUrl='https://pub-2f3570f8b7c14ffea70def1701b113ec.r2.dev/Images/ff973983-67c6-4747-ad65-d38e8194c337.jpg'
-            imageUrl='https://pub-2f3570f8b7c14ffea70def1701b113ec.r2.dev/Images/ff973983-67c6-4747-ad65-d38e8194c337.jpg'
-            caption={post.description}
-            comments={[
-                { id: 1, author: "Sarah", text: "Love the colors! How much is the set?", avatarUrl:"https://pub-2f3570f8b7c14ffea70def1701b113ec.r2.dev/Images/4d9122ef-90fc-4f1d-99b9-f9cc15a4630b.jpg" },
-                { id: 2, author: "David", text: "Do you deliver to Douala?" },
-              ]}
-            />
+      {loading && data.length === 0 ? (
+        <div className="space-y-5">
+          <PostCardSkeleton />
+          <PostCardSkeleton />
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {data.map((post) => (
+            <div key={post.id} className="space-y-5">
+              {post.media.map((image) => (
+                <PostCard
+                  key={image.id}
+                  storeName={post.store.business_name}
+                  avatarUrl={post.store.logo_url}
+                  imageUrl={image.url}
+                  mimeType={image.mime_type}
+                  caption={post.caption}
+                  comments={[
+                    {
+                      id: 1,
+                      author: 'Sarah',
+                      text: 'Love the colors! How much is the set?',
+                      avatarUrl:
+                        'https://pub-2f3570f8b7c14ffea70def1701b113ec.r2.dev/Images/4d9122ef-90fc-4f1d-99b9-f9cc15a4630b.jpg',
+                    },
+                    { id: 2, author: 'David', text: 'Do you deliver to Douala?' },
+                  ]}
+                />
+              ))}
+            </div>
+          ))}
 
-          );
-        })}
-      </div>
+          {/* Skeleton shown while fetching next page */}
+          {loadingMore && <PostCardSkeleton showComment={false} />}
+
+          {/* Invisible sentinel observed by IntersectionObserver */}
+          {hasNext && <div ref={loaderRef} className="h-4" />}
+
+          {/* End of feed message */}
+          {!hasNext && data.length > 0 && (
+            <p className="text-center text-xs text-gray-400 py-6">
+              You&apos;ve reached the end of the feed.
+            </p>
+          )}
+        </div>
+      )}
     </MainLayout>
   );
 };
