@@ -36,3 +36,14 @@ ACCESS_KEY_ID=your_32_char_access_key_id
 SECRET_ACCESS_KEY=your_64_char_secret_access_key
 R2_BUCKET_NAME=vendopulse
 R2_PUBLIC_DOMAIN=[https://{ACCOUNT_ID}.r2.cloudflarestorage.com](https://pub-xxxx.r2.dev)
+
+# For AI video generation
+// # use this email to signin
+- email yebitbryanche@gmail.com
+
+```bash
+irm https://raw.githubusercontent.com/OpenArt-AI/cli/main/install.ps1 | iex
+
+# then run
+openart login
+```

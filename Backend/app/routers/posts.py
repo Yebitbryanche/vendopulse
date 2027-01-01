@@ -1,12 +1,16 @@
 import math
-import os
+import os, io, re, asyncio, shutil, httpx
+import tempfile
+import subprocess
+import json
 import logging
 from uuid import UUID
-from fastapi import APIRouter, status, HTTPException, UploadFile, Query
+from pathlib import Path
+from fastapi import APIRouter, status, HTTPException, UploadFile, Query, Form, File
 from sqlalchemy import func
 from sqlmodel import select
 from app.db import SessionDep
-from app.schemas.posts import PostCreate, PostWithMediaRead, PaginatedPostsResponse, MediaItemRead, StoreSummaryRead
+from app.schemas.posts import PostCreate, PostWithMediaRead, PaginatedPostsResponse, MediaItemRead, StoreSummaryRead, VideoConfirmRequest
 from app.models.users import Store
 from app.models.inventory import Post, Media, PostMedia
 from app.helpers.file_upload import upload_file_to_r2, get_image_dimensions, get_video_metadata
@@ -267,3 +271,171 @@ def get_posts_with_media(
         has_next=page < total_pages,
         has_prev=page > 1,
     )  
+
+#________________________ Video Preview ___________________________________#
+
+def _run_openart_cli(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=360,
+    )
+
+@router.post("/preview")
+async def generate_video_preview(
+    prompt: str = Form(..., min_length=5, max_length=1000),
+    model: str = Form(default="veo3-1"),
+    duration_seconds: int = Form(default=10, ge=3, le=15),
+    aspect_ratio: str = Form(default="16:9"),
+    resolution: str = Form(default="std"),
+    image: UploadFile | None = File(default=None),
+):
+    openart_bin = shutil.which("openart")
+    if not openart_bin:
+        raise HTTPException(
+            status_code=500,
+            detail="openart CLI not found on PATH. Restart your terminal after installing it.",
+        )
+
+    cmd = [
+        openart_bin,
+        "generate",
+        "video",
+        prompt,
+        "--model", model,
+        "--duration", str(duration_seconds),
+        "--aspect-ratio", aspect_ratio,
+        "--resolution", resolution,
+    ]
+
+    temp_image_path: str | None = None
+
+    try:
+        # If an image was uploaded, save it to a temp file for --image
+        if image and image.filename:
+            suffix = Path(image.filename).suffix or ".jpg"
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                content = await image.read()
+                tmp.write(content)
+                temp_image_path = tmp.name
+
+            cmd.extend(["--image", temp_image_path])
+
+        result = await asyncio.to_thread(_run_openart_cli, cmd)
+
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail="OpenArt CLI timed out")
+    finally:
+        # Always clean up the temp image file
+        if temp_image_path and os.path.exists(temp_image_path):
+            os.remove(temp_image_path)
+
+    if result.returncode != 0:
+        raise HTTPException(
+            status_code=502,
+            detail=f"OpenArt CLI failed: {result.stderr.strip()}",
+        )
+
+    output = result.stdout.strip()
+
+    try:
+        data = json.loads(output)
+        preview_url = data.get("url") or data.get("video_url")
+    except json.JSONDecodeError:
+        match = re.search(r"https?://\S+", output)
+        preview_url = match.group(0) if match else None
+
+    if not preview_url:
+        return {
+            "raw_output": output,
+            "detail": "Generated, but no URL was parsed from stdout.",
+        }
+
+    return {
+        "preview_url": preview_url,
+        "duration_seconds": duration_seconds,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+    }
+
+
+
+
+
+@router.post("/confirm")
+async def confirm_and_publish_video(payload: VideoConfirmRequest, session: SessionDep):
+    store_id = UUID(payload.store_id)
+    store = session.exec(select(Store).where(Store.id == store_id)).first()
+    if not store:
+        raise HTTPException(status_code=404, detail="Store not found")
+
+    # 1. Download the video bytes from OpenArt's URL
+    try:
+        async with httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client:
+            res = await client.get(payload.preview_url)
+            res.raise_for_status()
+            video_bytes = res.content
+            content_type = res.headers.get("content-type", "video/mp4")
+    except Exception as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not download video from URL: {str(e)}",
+        ) from e
+
+    # Sanity check: make sure we actually got a video (not an HTML error/login page)
+    if not content_type.startswith("video/"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Downloaded URL did not return a video (got content-type: {content_type})",
+        )
+
+    # 2. Upload to Cloudflare R2 using your existing helper
+    upload = UploadFile(
+        filename="ai_video.mp4",
+        file=io.BytesIO(video_bytes),
+        headers={"content-type": content_type},
+    )
+    uploaded = upload_file_to_r2(file=upload, folder="Videos")
+
+    # 3. Save Media, Post, and PostMedia to the database
+    try:
+        media = Media(
+            r2_key=uploaded["object_key"],
+            mime_type=uploaded["mime_type"],
+            file_size_bytes=uploaded["file_size"],
+            file_length=float(payload.duration_seconds) if payload.duration_seconds else None,
+            uploaded_by=store.user_id,
+        )
+        session.add(media)
+        session.flush()  # populates media.id
+
+        post = Post(
+            store_id=store.id,
+            caption=payload.caption,
+        )
+        session.add(post)
+        session.flush()  # populates post.id
+
+        post_media = PostMedia(
+            post_id=post.id,
+            media_id=media.id,
+        )
+        session.add(post_media)
+
+        session.commit()
+        session.refresh(post)
+
+        return {
+            "post_id": post.id,
+            "media_id": media.id,
+            "r2_key": media.r2_key,
+            "caption": post.caption,
+            "status": "published",
+        }
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to save video post: {str(e)}",
+        ) from e

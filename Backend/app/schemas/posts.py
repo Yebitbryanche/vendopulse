@@ -93,4 +93,18 @@ class PaginatedPostsResponse(SQLModel):
     total_pages: int
     has_next: bool
     has_prev: bool
+
+class VideoPreviewRequest(SQLModel):
+    prompt: str = Field(..., min_length=5, max_length=1000)
+    model: str = Field(default="kling-3-omni")
+    duration_seconds: int = Field(default=8, ge=3, le=15)
+    aspect_ratio: str = Field(default="16:9")  # e.g. "9:16", "16:9", "1:1"
+    resolution: str = Field(default="720p")
+
+
+class VideoConfirmRequest(SQLModel):
+    store_id: str
+    preview_url: str
+    caption: str = Field(..., min_length=1, max_length=2000)
+    duration_seconds: int | None = None
     
